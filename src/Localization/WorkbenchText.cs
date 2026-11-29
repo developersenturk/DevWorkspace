@@ -6,6 +6,12 @@ internal static class WorkbenchText
 {
     internal static readonly IReadOnlyDictionary<string, (string Tr, string En)> Messages = new Dictionary<string, (string, string)>
     {
+        ["GitSwitchBranch"] = ("Dala geç", "Switch branch"),
+        ["GitSelectBranchHint"] = ("Branch seçimi işlem hedefini belirler. Çalışma dalını değiştirmek için Dala geç düğmesini kullanın; önce yerel değişiklikleri kaydedin veya stash yapın.", "Branch selection sets the operation target. Use Switch branch to change the checked-out branch; commit or stash local changes first."),
+        ["GitPullCurrentBranch"] = ("Pull için seçili dalın açık olması gerekir. Önce Dala geç düğmesini kullanın.", "Pull requires the selected branch to be checked out. Use Switch branch first."),
+        ["GitSelectTarget"] = ("İşlem için Branch ve Remote seçin.", "Select a Branch and Remote for the operation."),
+        ["GitSelectedTarget"] = ("Hedef: {0} → {1} · Açık dal: {2}", "Target: {0} → {1} · Checked-out branch: {2}"),
+        ["GitTargetChanged"] = ("Seçili Git hedefi değişti. Yenileyip tekrar deneyin.", "The selected Git target changed. Refresh and try again."),
         ["Productivity"] = ("İşler ve bakım", "Work and maintenance"),
         ["WorkSets"] = ("İş setleri", "Work sets"),
         ["WorkSetName"] = ("İş adı", "Work name"),

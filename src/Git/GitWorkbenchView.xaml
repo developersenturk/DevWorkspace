@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:dxe="http://schemas.devexpress.com/winfx/2008/xaml/editors"
              xmlns:local="clr-namespace:DevWorkspace"
-             Background="{DynamicResource PanelSoft}" Foreground="{DynamicResource Ink}">
+             Background="{DynamicResource PanelSoft}" Foreground="{DynamicResource Ink}"
+             PreviewMouseDown="FileRightClick" PreviewMouseUp="FileRightClickUp">
     <UserControl.Resources>
         <Style x:Key="GitToolButton" TargetType="Button">
             <Setter Property="Width" Value="27"/>
@@ -67,7 +68,7 @@
         <DataTemplate x:Key="FileRow">
             <Grid Margin="5,1" MinHeight="21" Background="Transparent" ToolTip="{Binding DisplayPath}"
                   AutomationProperties.HelpText="{Binding Label}"
-                  PreviewMouseRightButtonDown="FileRightClick" PreviewMouseLeftButtonUp="FileLeftClick">
+                  PreviewMouseLeftButtonUp="FileLeftClick">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
                 <TextBlock Grid.Column="1" Text="{Binding DisplayPath}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -101,16 +102,32 @@
     <DockPanel Margin="10,8">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock x:Name="RepositoryTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-            <DockPanel Margin="0,6,0,0">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="4,0,0,0">
-                    <Button x:Name="FetchButton" Style="{StaticResource GitToolButton}" Content="{local:MenuGlyph &#xE896;}"
-                            Click="FetchClick" IsEnabled="False" ToolTip="{DynamicResource L5434B2AD0F2B}" AutomationProperties.Name="Fetch"/>
-                    <Button x:Name="PullButton" Style="{StaticResource GitToolButton}" Content="{local:MenuGlyph &#xE74B;}"
-                            Click="PullClick" IsEnabled="False" ToolTip="Pull" AutomationProperties.Name="Pull"/>
-                    <Button x:Name="PushButton" Style="{StaticResource GitToolButton}" Content="{local:MenuGlyph &#xE74A;}"
-                            Click="PushClick" IsEnabled="False" ToolTip="Push" AutomationProperties.Name="Push"/>
-                    <Button x:Name="RefreshButton" Style="{StaticResource GitToolButton}" Content="{local:MenuGlyph &#xE72C;}"
-                            Click="RefreshClick" ToolTip="{DynamicResource L63CD725787A8}" AutomationProperties.Name="{DynamicResource L63CD725787A8}"/>
+            <Grid Margin="0,6,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Branch" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,0,0,3"/>
+                    <dxe:ComboBoxEdit x:Name="BranchPicker" DisplayMember="Name" IsTextEditable="False"
+                                      EditValueChanged="BranchPickerChanged" AutomationProperties.Name="Branch"
+                                      ToolTip="{DynamicResource WorkbenchGitSelectBranchHint}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" x:Name="FetchRemoteRow">
+                    <TextBlock Text="Remote" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,0,0,3"/>
+                    <dxe:ComboBoxEdit x:Name="FetchRemote" DisplayMember="Name" IsTextEditable="False"
+                                      EditValueChanged="FetchRemoteChanged" AutomationProperties.Name="Remote"/>
+                </StackPanel>
+            </Grid>
+            <WrapPanel Margin="0,6,0,0">
+                <Button x:Name="FetchButton" Content="Fetch" Padding="7,3" Margin="0,0,4,4" Click="FetchClick" IsEnabled="False"/>
+                <Button x:Name="PullButton" Content="Pull" Padding="7,3" Margin="0,0,4,4" Click="PullClick" IsEnabled="False" ToolTipService.ShowOnDisabled="True"/>
+                <Button x:Name="PushButton" Content="Push" Padding="7,3" Margin="0,0,4,4" Click="PushClick" IsEnabled="False" ToolTipService.ShowOnDisabled="True"/>
+                <Button x:Name="SwitchBranchButton" Content="{DynamicResource WorkbenchGitSwitchBranch}" Padding="7,3" Margin="0,0,4,4"
+                        Click="SwitchSelectedBranchClick" ToolTipService.ShowOnDisabled="True"/>
+                <Button x:Name="BranchButton" Style="{StaticResource GitToolButton}" Content="{local:MenuGlyph &#xE8CB;}"
+                        Click="OpenActionMenu" ToolTip="{DynamicResource LA108D8CC38D6}" AutomationProperties.Name="{DynamicResource LA108D8CC38D6}">
+                    <Button.ContextMenu><ContextMenu Opened="BranchMenuOpened" MaxHeight="420"/></Button.ContextMenu>
+                </Button>
+                <Button x:Name="RefreshButton" Style="{StaticResource GitToolButton}" Content="{local:MenuGlyph &#xE72C;}"
+                        Click="RefreshClick" ToolTip="{DynamicResource L63CD725787A8}" AutomationProperties.Name="{DynamicResource L63CD725787A8}"/>
                     <Button x:Name="MoreButton" Style="{StaticResource GitToolButton}" Content="{local:MenuGlyph &#xE712;}"
                             Click="OpenActionMenu" ToolTip="{DynamicResource L788512902684}" AutomationProperties.Name="{DynamicResource L788512902684}">
                         <Button.ContextMenu>
@@ -118,8 +135,6 @@
                                 <MenuItem x:Name="AddRemoteItem" Header="{DynamicResource L72BD54B2A9F8}" Click="AddRemoteClick"/>
                                 <MenuItem x:Name="ManageRemotesItem" Header="{DynamicResource L104E13DAB317}" Click="ManageRemotesClick"/>
                                 <MenuItem x:Name="PublishMenuItem" Header="{DynamicResource L57F889172928}" Click="PublishClick"/>
-                                <MenuItem x:Name="PushSelectedItem" Header="{DynamicResource L254AEF848DE2}"
-                                          Visibility="Collapsed"/>
                                 <Separator/>
                                 <MenuItem x:Name="HistoryButton" Header="{DynamicResource L8C9C5A963356}" Click="HistoryClick" Icon="{local:MenuGlyph &#xE81C;}"/>
                                 <MenuItem Header="{DynamicResource L89245D66A841}" Click="ReferencesClick"/>
@@ -127,26 +142,9 @@
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
-                </StackPanel>
-                <Button x:Name="BranchButton" Click="OpenActionMenu" Padding="7,3" HorizontalContentAlignment="Stretch"
-                        ToolTip="{DynamicResource L068F507BBF94}" AutomationProperties.Name="{DynamicResource LA108D8CC38D6}">
-                    <Button.ContextMenu>
-                        <ContextMenu Opened="BranchMenuOpened" MaxHeight="420"/>
-                    </Button.ContextMenu>
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10"
-                                   Margin="5,0,0,0" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="BranchName" Text="{DynamicResource LB5D3117F5311}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                    </DockPanel>
-                </Button>
-            </DockPanel>
-            <TextBlock x:Name="BranchStatus" Foreground="{DynamicResource Muted}" FontSize="11" TextTrimming="CharacterEllipsis"
-                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="2,4,0,7"/>
-            <DockPanel x:Name="FetchRemoteRow" Margin="0,0,0,6" Visibility="Collapsed">
-                <TextBlock DockPanel.Dock="Left" Text="{DynamicResource LC473DD3B059A}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <dxe:ComboBoxEdit x:Name="FetchRemote" DisplayMember="Name" IsTextEditable="False"
-                                  EditValueChanged="FetchRemoteChanged" AutomationProperties.Name="{DynamicResource L0D833351BC2A}"/>
-            </DockPanel>
+            </WrapPanel>
+            <TextBlock x:Name="BranchStatus" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap"
+                       ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Margin="2,0,0,7"/>
             <dxe:TextEdit x:Name="CommitMessage" Height="66" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                           MaxLength="4096" NullText="{DynamicResource L8EE1EA014085}" ShowNullTextForEmptyValue="True" EditValueChanged="CommitMessageChanged"
                           AutomationProperties.Name="{DynamicResource L11C0B60765A4}"/>

@@ -1,4 +1,5 @@
-## Embedded web interfaces grouped under their project
+## Git file selection and operation targets
 
-- ClientApp interfaces built by .NET projects through Node.js scripts now appear in the parent project's Components section instead of being listed as standalone applications.
-- Embedded web interfaces belonging to a parent project no longer create separate project rows, eliminating duplicate entries in the project list.
+- The context menu for unstaged files opens on the first right-click and preserves multiple file selections.
+- Branch and Remote selectors appear side by side, with Fetch, Pull and Push directly below. The operation target and checked-out branch are shown explicitly.
+- Fetch and Push use only the selected branch and remote. Pull fast-forwards the checked-out branch from the selected remote target; switching branches is a separate action.

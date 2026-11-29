@@ -37,7 +37,7 @@ internal sealed record GitStash(string CommitId, string Selector, string Date, s
     public string Detail => $"{Label}\n{Date}";
 }
 
-internal sealed record GitReference(string FullName, bool Current, string Upstream = "")
+internal sealed record GitReference(string FullName, bool Current, string Upstream = "", string? CommitId = null)
 {
     public bool IsLocalBranch => FullName.StartsWith("refs/heads/", StringComparison.Ordinal);
     public bool IsRemoteBranch => FullName.StartsWith("refs/remotes/", StringComparison.Ordinal);
@@ -53,11 +53,70 @@ internal sealed class GitWorkbench(string repository)
     internal async Task<GitReference[]> ReadReferencesAsync(CancellationToken token)
     {
         await VerifyRepositoryAsync(token);
-        string output = await RunAsync(["for-each-ref", "--format=%(refname)%09%(HEAD)%09%(symref)%09%(upstream)",
+        string output = await RunAsync(["for-each-ref", "--format=%(refname)%09%(HEAD)%09%(symref)%09%(upstream)%09%(objectname)",
             "refs/heads", "refs/remotes", "refs/tags"], token);
         return output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => line.Split('\t')).Where(fields => fields.Length == 4 && fields[2].Length == 0)
-            .Select(fields => new GitReference(fields[0], fields[1] == "*", fields[3])).ToArray();
+            .Select(line => line.Split('\t')).Where(fields => fields.Length == 5 && fields[2].Length == 0)
+            .Select(fields => new GitReference(fields[0], fields[1] == "*", fields[3], fields[4])).ToArray();
+    }
+
+    internal static GitDestination? DestinationFor(GitWorkbenchState state, GitReference? branch, string? remote)
+    {
+        if (branch is not { IsLocalBranch: true } || remote is null || !state.Remotes.Contains(remote, StringComparer.Ordinal))
+            return null;
+        string prefix = $"refs/remotes/{remote}/";
+        string target = branch.Upstream.StartsWith(prefix, StringComparison.Ordinal)
+            ? "refs/heads/" + branch.Upstream[prefix.Length..] : branch.FullName;
+        return new(remote, target, branch.FullName == state.Status.HeadRef && state.Upstream is null);
+    }
+
+    internal async Task PushBranchAsync(GitWorkbenchState expected, GitReference branch, GitDestination target, CancellationToken token)
+    {
+        if (branch.FullName == expected.Status.HeadRef)
+        {
+            await PushAsync(expected, target, token);
+            return;
+        }
+        await VerifyHeadAsync(expected.Status, token);
+        if (!branch.IsLocalBranch || branch.CommitId is null || target.SetUpstream ||
+            target != DestinationFor(expected, branch, target.Remote) ||
+            !(await ReadReferencesAsync(token)).Contains(branch) ||
+            await ResolveCommitAsync(branch.FullName, token) != branch.CommitId)
+            throw new IOException(WorkbenchText.T("GitTargetChanged"));
+        await ValidateDestinationAsync(target, token);
+        var (code, output, error) = await GitProjectOperations.RunAsync(repository,
+            ["-c", $"remote.{target.Remote}.mirror=false", "push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no",
+                "--", target.Remote, $"{branch.CommitId}:{target.Ref}"], token, 300, promptForSsh: true);
+        if (code != 0) throw PushError(output, error);
+    }
+
+    private async Task ValidateDestinationAsync(GitDestination target, CancellationToken token)
+    {
+        if (!target.Ref.StartsWith("refs/heads/", StringComparison.Ordinal) ||
+            !(await ReadRemoteNamesAsync(token)).Contains(target.Remote, StringComparer.Ordinal))
+            throw new IOException(WorkbenchText.T("GitTargetChanged"));
+        await RunAsync(["check-ref-format", target.Ref], token);
+    }
+
+    internal async Task FetchBranchAsync(GitDestination target, CancellationToken token)
+    {
+        await ValidateDestinationAsync(target, token);
+        string tracking = $"refs/remotes/{target.Remote}/{target.Ref["refs/heads/".Length..]}";
+        await RunAsync(["check-ref-format", tracking], token);
+        await RunAsync(["fetch", "--no-recurse-submodules", "--", target.Remote, $"+{target.Ref}:{tracking}"], token, 300, promptForSsh: true);
+    }
+
+    internal async Task PullFromAsync(GitWorkbenchState expected, GitDestination target, CancellationToken token)
+    {
+        await VerifyHeadAsync(expected.Status, token);
+        var current = await ReadAsync(token);
+        if (current.Status.HeadRef != expected.Status.HeadRef || current.Status.CommitId != expected.Status.CommitId)
+            throw new IOException(WorkbenchText.T("GitTargetChanged"));
+        if (current.Status.HeadRef is null || current.Status.CommitId is null || current.Status.State != GitState.Clean || current.InProgress is not null)
+            throw new IOException(current.InProgress ?? Loc.Text("L52F4F7F1C3A4"));
+        await ValidateDestinationAsync(target, token);
+        await RunAsync(["pull", "--ff-only", "--no-rebase", "--no-autostash", "--no-recurse-submodules",
+            "--", target.Remote, target.Ref], token, 300, promptForSsh: true);
     }
 
     internal async Task SwitchBranchAsync(GitReference branch, CancellationToken token)

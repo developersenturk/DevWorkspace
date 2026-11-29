@@ -18,6 +18,27 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args is ["--git-selection-ui"])
+        {
+            var application = new App { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+            GitSelectionUiChecks.Run(Check);
+            application.Shutdown();
+            Console.WriteLine($"Git selection UI: {_checks} checks passed.");
+            return;
+        }
+        if (args is ["--git-selection-preview", var selectionLanguage])
+        {
+            var application = new App();
+            application.Run(GitSelectionUiChecks.Preview(selectionLanguage));
+            return;
+        }
+        if (args is ["--git-targets"])
+        {
+            Loc.Initialize("en");
+            Task.Run(() => GitTargetChecks.RunAsync(Check)).GetAwaiter().GetResult();
+            Console.WriteLine($"Git selected targets: {_checks} checks passed.");
+            return;
+        }
         if (args is ["--amend-ui-checks"])
         {
             var application = new App { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };

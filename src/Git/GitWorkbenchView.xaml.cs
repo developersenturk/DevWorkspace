@@ -22,6 +22,7 @@ public partial class GitWorkbenchView : UserControl
     private GitWorkbenchState? _state;
     private bool _busy;
     private bool _updatingLists;
+    private ContextMenu? _fileMenu;
 
     internal bool IsBusy => _busy;
 
@@ -76,6 +77,7 @@ public partial class GitWorkbenchView : UserControl
 
     internal void Release()
     {
+        if (_fileMenu is not null) _fileMenu.IsOpen = false;
         _closing.Cancel();
         _closing.Dispose();
     }
@@ -128,6 +130,7 @@ public partial class GitWorkbenchView : UserControl
             return;
 
         _busy = true;
+        if (_fileMenu is not null) _fileMenu.IsOpen = false;
         StatusMessage.Text = progress;
         UpdateActions();
         string result = "";
@@ -152,6 +155,11 @@ public partial class GitWorkbenchView : UserControl
             GitWorkbenchState state = await _git.ReadAsync(_closing.Token);
             _owner.GitStatusObserved(_repository, state.Status);
             GitRemote[] remotes = await Task.WhenAll(state.Remotes.Select(remote => _git.ReadRemoteAsync(remote, _closing.Token)));
+            GitReference[] branches = (await _git.ReadReferencesAsync(_closing.Token)).Where(branch => branch.IsLocalBranch).ToArray();
+            string? previousBranch = (BranchPicker.SelectedItem as GitReference)?.FullName;
+            BranchPicker.ItemsSource = branches;
+            BranchPicker.SelectedItem = branches.FirstOrDefault(branch => branch.FullName == previousBranch)
+                ?? branches.FirstOrDefault(branch => branch.Current);
             await LoadStashListAsync();
             LoadState(state, remotes);
             StatusMessage.Text = string.IsNullOrEmpty(result)
@@ -173,12 +181,11 @@ public partial class GitWorkbenchView : UserControl
             StashTitle.Text = Loc.Text("L7BF92BD00BEB");
             StashEmpty.Text = Loc.Text("L8D6D728E60FC");
             StashEmpty.ToolTip = ex.Message;
-            BranchName.Text = Loc.Text("LC4AB169212B5");
             BranchStatus.Text = "";
             StagedTitle.Text = Loc.Text("L6305F6C5B5B8");
             WorkingTitle.Text = Loc.Text("L015C1B0968C6");
             UpdateFileListLayout(0, 0);
-            PushSelectedItem.Items.Clear();
+            BranchPicker.ItemsSource = null;
             FetchRemote.ItemsSource = null;
             UpdateFetchTooltip();
             StatusMessage.Text = string.IsNullOrEmpty(result) ? ex.Message : result + Environment.NewLine + ex.Message;
@@ -237,7 +244,6 @@ public partial class GitWorkbenchView : UserControl
         StagedTitle.Text = Loc.Format("LE0B41852CB37", staged.Length);
         WorkingTitle.Text = Loc.Format("LF515FF761779", working.Length);
         UpdateFileListLayout(working.Length, staged.Length);
-        BranchName.Text = state.Status.Branch;
         BranchStatus.Text = state.Upstream is { } target
             ? $"{state.Status.Tracking}   ·   {target.Label}"
             : state.Remotes.Length == 0 ? Loc.Text("LD3C4D5FA05CE") : Loc.Text("L772AD8FF1B38");
@@ -248,24 +254,14 @@ public partial class GitWorkbenchView : UserControl
             ?? (remotes.Length == 1 ? remotes[0] : null);
         UpdateFetchTooltip();
 
-        PushSelectedItem.Items.Clear();
-        if (state.Remotes.Length > 1)
-        {
-            foreach (GitDestination destination in state.AllPushTargets)
-            {
-                var singleDestination = destination with { SetUpstream = state.Upstream is null };
-                var item = new MenuItem { Header = new TextBlock { Text = singleDestination.Label } };
-                item.Click += async (_, _) => await PushSelectedAsync(singleDestination);
-                PushSelectedItem.Items.Add(item);
-            }
-        }
         _ = LoadDiffAsync();
     }
 
     private GitFileChange? SelectedFile => StagedFiles.SelectedItem as GitFileChange
         ?? (WorkingFiles.SelectedItems.Count == 1 ? WorkingFiles.SelectedItem as GitFileChange : null);
-    private GitDestination? SinglePushTarget => _state is { Remotes.Length: 1 } state &&
-        state.AllPushTargets.FirstOrDefault() is { } target ? target with { SetUpstream = state.Upstream is null } : null;
+    private GitReference? SelectedBranch => BranchPicker?.SelectedItem as GitReference;
+    private GitDestination? SelectedTarget => _state is { } state
+        ? GitWorkbench.DestinationFor(state, SelectedBranch, (FetchRemote.SelectedItem as GitRemote)?.Name) : null;
 
     private void UpdateFileListLayout(int working, int staged)
     {
@@ -294,35 +290,35 @@ public partial class GitWorkbenchView : UserControl
     private void UpdateActions()
     {
         if (CommitButton is null || PublishButton is null || FetchRemote is null || FileAction is null ||
-            UnstageButton is null || CommitPushMenuItem is null || PublishMenuItem is null || StashList is null || DropStashButton is null)
+            UnstageButton is null || CommitPushMenuItem is null || PublishMenuItem is null || StashList is null || DropStashButton is null || BranchPicker is null || SwitchBranchButton is null)
             return;
 
         ChangeControls.IsEnabled = RefreshButton.IsEnabled = MoreButton.IsEnabled = !_busy;
         BranchButton.IsEnabled = !_busy && _state is not null;
-        FetchRemote.IsEnabled = !_busy;
-        FetchRemoteRow.Visibility = _state is { Remotes.Length: > 1 } ? Visibility.Visible : Visibility.Collapsed;
-        FetchButton.IsEnabled = !_busy && _state is not null && FetchRemote.SelectedItem is GitRemote { Url: not null };
-        PullButton.IsEnabled = !_busy && _state is { PullBlockReason: null };
-        PullButton.ToolTip = _state?.PullBlockReason ??
-            (_state?.Upstream is { } upstream ? Loc.Format("L111B1F90246F", upstream.Label) : Loc.Text("L79F165C0DAF3"));
+        BranchPicker.IsEnabled = FetchRemote.IsEnabled = !_busy && _state is not null;
+        var target = SelectedTarget;
+        bool currentBranch = SelectedBranch is { } selectedBranch && selectedBranch.FullName == _state?.Status.HeadRef;
+        bool hasRemote = target is not null && FetchRemote.SelectedItem is GitRemote { Url: not null };
+        FetchButton.IsEnabled = !_busy && hasRemote;
+        PullButton.IsEnabled = !_busy && hasRemote && currentBranch && _state is { InProgress: null, Status.State: GitState.Clean, Status.CommitId: not null };
+        PullButton.ToolTip = !currentBranch ? WorkbenchText.T("GitPullCurrentBranch") : _state?.InProgress ??
+            (_state?.Status.State == GitState.Changed ? Loc.Text("L52F4F7F1C3A4") : target is null ? WorkbenchText.T("GitSelectTarget") : $"Pull · {target.Label} → {SelectedBranch?.Name}");
+        SwitchBranchButton.IsEnabled = !_busy && !currentBranch && SelectedBranch is not null && _state is { InProgress: null, Status.State: GitState.Clean };
+        SwitchBranchButton.ToolTip = WorkbenchText.T("GitSelectBranchHint");
+        BranchStatus.Text = target is null ? WorkbenchText.T("GitSelectTarget")
+            : string.Format(WorkbenchText.T("GitSelectedTarget"), SelectedBranch!.Name, target.Label, _state!.Status.Branch);
         CommitButton.IsEnabled = !_busy && _state is { InProgress: null } state && state.Status.HeadRef is not null
             && (state.Status.Files ?? []).Any(file => file.IsStaged) && !(state.Status.Files ?? []).Any(file => file.IsConflict)
             && !string.IsNullOrWhiteSpace(CommitMessage.Text);
-        var target = SinglePushTarget;
-        bool multipleTargets = _state is { Remotes.Length: > 1, Status.HeadRef: not null };
-        PushSelectedItem.IsEnabled = !_busy && multipleTargets && _state?.Status.CommitId is not null;
-        PushSelectedItem.Visibility = multipleTargets ? Visibility.Visible : Visibility.Collapsed;
-        PushButton.IsEnabled = !_busy && _state?.Status.CommitId is not null && (multipleTargets || target is not null);
+        PushButton.IsEnabled = !_busy && hasRemote && SelectedBranch?.CommitId is not null;
         CommitMenuButton.IsEnabled = !_busy && _state is not null;
         CommitMenuItem.IsEnabled = CommitButton.IsEnabled;
         AmendButton.IsEnabled = AmendMenuItem.IsEnabled = !_busy && _state is { AmendBlockReason: null };
         AmendButton.ToolTip = AmendMenuItem.ToolTip = _state?.AmendBlockReason ?? Loc.Text("AmendDescription");
-        CommitPushMenuItem.IsEnabled = CommitButton.IsEnabled && (multipleTargets || target is not null);
-        CommitPushMenuItem.Header = multipleTargets ? Loc.Text("L80ABB878D34D") : Loc.Text("L8418000C8F8E");
-        CommitPushMenuItem.ToolTip = multipleTargets ? Loc.Text("L42B49AC0E97D")
-            : target is null ? Loc.Text("L92BE97965B6C") : Loc.Format("L80D3CE579ACF", target.Label);
-        PushButton.ToolTip = multipleTargets ? Loc.Text("L5952C33CAFA7")
-            : target is null ? Loc.Text("L6D5B513A8C31") : Loc.Format("L80D3CE579ACF", target.Label);
+        CommitPushMenuItem.IsEnabled = CommitButton.IsEnabled && currentBranch && hasRemote;
+        CommitPushMenuItem.Header = Loc.Text("L8418000C8F8E");
+        CommitPushMenuItem.ToolTip = target is null ? WorkbenchText.T("GitSelectTarget") : $"{SelectedBranch?.Name} → {target.Label}";
+        PushButton.ToolTip = target is null ? WorkbenchText.T("GitSelectTarget") : $"Push · {SelectedBranch?.Name} → {target.Label}";
         PublishButton.Visibility = _state is { Remotes.Length: 0 } ? Visibility.Visible : Visibility.Collapsed;
         AddRemoteItem.IsEnabled = !_busy && _state is not null;
         ManageRemotesItem.IsEnabled = !_busy && FetchRemote.ItemsSource is GitRemote[] { Length: > 0 };
@@ -400,14 +396,26 @@ public partial class GitWorkbenchView : UserControl
         UpdateActions();
     }
 
+    private void BranchPickerChanged(object sender, EditValueChangedEventArgs e)
+    {
+        UpdateFetchTooltip();
+        UpdateActions();
+    }
+
+    private async void SwitchSelectedBranchClick(object sender, RoutedEventArgs e)
+    {
+        if (SwitchBranchButton.IsEnabled && SelectedBranch is { } branch)
+            await RunOperationAsync(Loc.Text("LF047A226FEDC"), token => _git.SwitchBranchAsync(branch, token), Loc.Text("L5C0234F0A896"));
+    }
+
     private void UpdateFetchTooltip()
     {
         if (FetchButton is null || FetchRemote is null)
             return;
 
-        FetchButton.ToolTip = FetchRemote.SelectedItem is GitRemote remote ? $"Fetch · {remote.Url ?? remote.Name}" :
+        FetchButton.ToolTip = SelectedTarget is { } target ? $"Fetch · {target.Label}" :
             _state is { Remotes.Length: 0 } ? Loc.Text("L727BC3EB5607") : Loc.Text("L02AD0C61CB59");
-        FetchRemote.ToolTip = FetchButton.ToolTip;
+        FetchRemote.ToolTip = (FetchRemote.SelectedItem as GitRemote)?.Url ?? FetchButton.ToolTip;
     }
 
     private async void FileSelectionChanged(object sender, RoutedEventArgs e)
@@ -526,14 +534,7 @@ public partial class GitWorkbenchView : UserControl
     {
         if (!CommitPushMenuItem.IsEnabled || _state is not { } state)
             return;
-        if (state.Remotes.Length > 1)
-        {
-            GitDestination[] targets = state.AllPushTargets;
-            if (ConfirmPushAll(state.Status.Branch, targets, commit: true))
-                await CommitAsync(null, targets);
-            return;
-        }
-        if (SinglePushTarget is not { } target)
+        if (SelectedTarget is not { } target || SelectedBranch?.FullName != state.Status.HeadRef)
             return;
 
         if (MessageBox.Show(_owner, Loc.Format("LE7714B16F1E1", target.Label),
@@ -541,18 +542,17 @@ public partial class GitWorkbenchView : UserControl
             await CommitAsync(target);
     }
 
-    private async Task CommitAsync(GitDestination? target, GitDestination[]? allTargets = null)
+    private async Task CommitAsync(GitDestination? target)
     {
         if (!CommitButton.IsEnabled || _state is not GitWorkbenchState state)
             return;
 
         string message = CommitMessage.Text.Trim();
-        GitPushResult[]? results = null;
         await RunOperationAsync(Loc.Text("LE34B6AF07D73"), async token =>
         {
             await _git.CommitAsync(state, message, token);
             CommitMessage.EditValue = null;
-            if (target is not null || allTargets is not null)
+            if (target is not null)
             {
                 StatusMessage.Text = Loc.Text("L5851AD7CCF60");
                 try
@@ -560,10 +560,7 @@ public partial class GitWorkbenchView : UserControl
                     GitWorkbenchState afterCommit = await _git.ReadAsync(token);
                     if (afterCommit.Status.HeadRef != state.Status.HeadRef)
                         throw new IOException(Loc.Text("LE4AC3D574548"));
-                    if (allTargets is not null)
-                        results = await _git.PushAllAsync(afterCommit, allTargets, token);
-                    else
-                        await _git.PushAsync(afterCommit, target!, token);
+                    await _git.PushAsync(afterCommit, target, token);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception)
                 {
@@ -571,8 +568,6 @@ public partial class GitWorkbenchView : UserControl
                 }
             }
         }, target is null ? Loc.Text("L6371ABE6C4C5") : Loc.Format("LDF90000CC751", target.Label));
-        if (results is not null)
-            ShowPushResults(results, Loc.Text("L9695D9B77D08"));
     }
 
     private async void PublishClick(object sender, RoutedEventArgs e) => await PublishRepositoryAsync();
@@ -629,57 +624,22 @@ public partial class GitWorkbenchView : UserControl
 
     private async Task PushAsync()
     {
-        if (!PushButton.IsEnabled || _state is not GitWorkbenchState state)
-            return;
-        if (state.Remotes.Length < 2)
-        {
-            if (SinglePushTarget is { } target)
-                await PushSelectedAsync(target);
-            return;
-        }
-
-        GitDestination[] targets = state.AllPushTargets;
-        if (!ConfirmPushAll(state.Status.Branch, targets, commit: false))
-            return;
-
-        GitPushResult[]? results = null;
-        await RunOperationAsync(Loc.Text("LCD7FF0860F79"), async token =>
-        {
-            results = await _git.PushAllAsync(state, targets, token);
-        });
-        if (results is not null)
-            ShowPushResults(results);
-    }
-
-    private bool ConfirmPushAll(string branch, GitDestination[] targets, bool commit)
-    {
-        string action = commit ? Loc.Text("L5753E18485A6")
-            : Loc.Format("LA9D02707C63C", branch);
-        return MessageBox.Show(_owner, $"{action}\n\n{string.Join(Environment.NewLine, targets.Select(target => target.Label))}",
-            Loc.Text("L5952C33CAFA7"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
-    }
-
-    private void ShowPushResults(GitPushResult[] results, string prefix = "")
-    {
-        int succeeded = results.Count(result => result.Error is null);
-        StatusMessage.Text = Loc.Format("LB254A7E4F0D4", prefix, succeeded, results.Length);
-        string details = string.Join("\n\n", results.Select(result => $"{result.Target.Label} · {result.Error ?? Loc.Text("L59C1C2FCFD11")}"));
-        MessageBox.Show(_owner, $"{StatusMessage.Text}\n\n{details}", Loc.Text("L7FCDE4D41A3B"), MessageBoxButton.OK,
-            succeeded == results.Length ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        if (PushButton.IsEnabled && SelectedTarget is { } target)
+            await PushSelectedAsync(target);
     }
 
     private async Task PushSelectedAsync(GitDestination target)
     {
         if (_busy || _state is not { Status.CommitId: not null } state ||
-            !state.Remotes.Contains(target.Remote, StringComparer.Ordinal))
+            SelectedBranch is not { } branch || !state.Remotes.Contains(target.Remote, StringComparer.Ordinal))
             return;
 
         string detail = target.SetUpstream ? Loc.Text("L7081361A8F22") : "";
-        if (MessageBox.Show(_owner, Loc.Format("L8E71D234B121", state.Status.Branch, target.Label, detail),
+        if (MessageBox.Show(_owner, Loc.Format("L8E71D234B121", branch.Name, target.Label, detail),
             "Push", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
-        await RunOperationAsync(Loc.Text("LAA6973CBECD8"), token => _git.PushAsync(state, target, token),
+        await RunOperationAsync(Loc.Text("LAA6973CBECD8"), token => _git.PushBranchAsync(state, branch, target, token),
             Loc.Format("LF2B61C793BEC", target.Label));
     }
 
@@ -687,19 +647,19 @@ public partial class GitWorkbenchView : UserControl
 
     private async Task FetchAsync()
     {
-        if (FetchButton.IsEnabled && FetchRemote.SelectedItem is GitRemote remote)
-            await RunOperationAsync(Loc.Format("L0369CB536CF1", remote.Name), token => _git.FetchAsync(remote.Name, token),
-                Loc.Format("L07339E5F7C2C", remote.Name));
+        if (FetchButton.IsEnabled && SelectedTarget is { } target)
+            await RunOperationAsync(Loc.Format("L0369CB536CF1", target.Label), token => _git.FetchBranchAsync(target, token),
+                Loc.Format("L07339E5F7C2C", target.Label));
     }
 
     private async void PullClick(object sender, RoutedEventArgs e) => await PullAsync();
 
     private async Task PullAsync()
     {
-        if (!PullButton.IsEnabled || _state is not { Upstream: { } target } state)
+        if (!PullButton.IsEnabled || _state is not { } state || SelectedTarget is not { } target || SelectedBranch?.FullName != state.Status.HeadRef)
             return;
 
-        await RunOperationAsync(Loc.Format("L0369CB536CF1", target.Label), token => _git.PullAsync(state, token),
+        await RunOperationAsync(Loc.Format("L0369CB536CF1", target.Label), token => _git.PullFromAsync(state, target, token),
             Loc.Format("LDF5498949F61", target.Label));
     }
 
@@ -799,8 +759,12 @@ public partial class GitWorkbenchView : UserControl
                 IsChecked = current,
                 IsEnabled = !current && blocked is null
             };
-            choice.Click += async (_, _) => await RunOperationAsync(Loc.Text("LF047A226FEDC"),
-                token => _git.SwitchBranchAsync(branch, token), Loc.Text("L5C0234F0A896"));
+            choice.Click += async (_, _) =>
+            {
+                BranchPicker.SelectedItem = null;
+                await RunOperationAsync(Loc.Text("LF047A226FEDC"),
+                    token => _git.SwitchBranchAsync(branch, token), Loc.Text("L5C0234F0A896"));
+            };
             menu.Items.Add(choice);
         }
         if (!hasBranches)
@@ -816,6 +780,7 @@ public partial class GitWorkbenchView : UserControl
         window.ShowDialog();
         if (window.RepositoryChanged)
         {
+            BranchPicker.SelectedItem = null;
             await RefreshAsync();
             _owner.GitRepositoryChanged();
         }
@@ -833,7 +798,7 @@ public partial class GitWorkbenchView : UserControl
 
     private void FileRightClick(object sender, MouseButtonEventArgs e)
     {
-        if (_busy || sender is not FrameworkElement { DataContext: GitFileChange file } row)
+        if (_busy || e.ChangedButton != MouseButton.Right || FileRowAt(e.OriginalSource) is not { DataContext: GitFileChange file } row)
             return;
 
         var list = FindParent<ListBoxEdit>(row);
@@ -846,12 +811,34 @@ public partial class GitWorkbenchView : UserControl
             list.UnSelectAll();
             list.SelectedItem = file;
         }
+        // Consume the press before the editor can collapse an extended selection.
+        // Open on release so the same mouse gesture cannot dismiss the new popup.
+    }
+
+    private void FileRightClickUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_busy || e.ChangedButton != MouseButton.Right || FileRowAt(e.OriginalSource) is not { DataContext: GitFileChange file } row ||
+            FindParent<ListBoxEdit>(row) is not { } list)
+            return;
+        e.Handled = true;
         ShowFileMenu(row, file, ReferenceEquals(list, StagedFiles), PlacementMode.MousePoint);
     }
 
+    private static FrameworkElement? FileRowAt(object source)
+    {
+        for (DependencyObject? element = source as DependencyObject; element is not null; element = ParentOf(element))
+            if (element is FrameworkElement { DataContext: GitFileChange } row)
+                return row;
+        return null;
+    }
+
+    private static DependencyObject? ParentOf(DependencyObject element) =>
+        element is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+            ? System.Windows.Media.VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
+
     private static T? FindParent<T>(DependencyObject element) where T : DependencyObject
     {
-        for (DependencyObject? parent = element; parent is not null; parent = System.Windows.Media.VisualTreeHelper.GetParent(parent))
+        for (DependencyObject? parent = element; parent is not null; parent = ParentOf(parent))
             if (parent is T match)
                 return match;
         return null;
@@ -877,7 +864,9 @@ public partial class GitWorkbenchView : UserControl
     private void ShowFileMenu(FrameworkElement item, GitFileChange file, bool staged, PlacementMode placement)
     {
         string path = Path.GetFullPath(file.Path, _repository);
+        if (_fileMenu is not null) _fileMenu.IsOpen = false;
         var menu = new ContextMenu { PlacementTarget = item, Placement = placement };
+        _fileMenu = menu;
         var selected = staged ? [file] : WorkingFiles.SelectedItems.OfType<GitFileChange>().ToArray();
         var change = new MenuItem
         {
