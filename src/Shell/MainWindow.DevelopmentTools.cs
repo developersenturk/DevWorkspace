@@ -67,14 +67,21 @@ public partial class MainWindow
                 Loc.Text("LB09AA67DF2CC"),
                 Loc.Text("LC919B8148D2D"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
             return false;
+        return OpenProjectInEditor(folder);
+    }
+
+    private bool OpenProjectInEditor(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            StatusText.Text = Loc.Format("L339D8FF997E5", folder);
+            return false;
+        }
         if (!EnsureTool(DevelopmentTool.Editor))
             return false;
         try
         {
-            var info = new ProcessStartInfo(DevelopmentTools.Require(DevelopmentTool.Editor)) { UseShellExecute = true };
-            info.ArgumentList.Add(folder);
-            Process.Start(info);
-            return true;
+            return Process.Start(ProjectOpening.EditorStartInfo(DevelopmentTools.Require(DevelopmentTool.Editor), folder)) is not null;
         }
         catch (Exception ex) when (ex is IOException or Win32Exception)
         {

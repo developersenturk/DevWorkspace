@@ -3,6 +3,7 @@ using System.Globalization;
 namespace DevWorkspace;
 
 internal enum GitState { None, Clean, Changed, Ownership, Unavailable }
+internal enum GitPushState { None, NoCommits, Detached, NotConfigured, PendingPush, PendingPull, Current }
 
 internal sealed record GitFileChange(string Path, char Index, char WorkingTree, string? OriginalPath = null)
 {
@@ -39,13 +40,23 @@ internal sealed record GitStatus(
     public string Tracking => Ahead.HasValue ? $"↑ {Ahead}   ↓ {Behind}" : "—";
     public string RemoteNames => Remotes is { Count: > 0 } ? string.Join(", ", Remotes) : "—";
     public string RemoteSummary => Remotes is { Count: > 1 } ? RemoteNames : Upstream ?? RemoteNames;
-    public bool HasPendingPush => State is GitState.Clean or GitState.Changed && Upstream is not null && CommitId is not null && Ahead > 0;
-    public string PushLabel => State is not (GitState.Clean or GitState.Changed) ? "—" :
-        CommitId is null ? Loc.Text("GitNoCommits") :
-        HeadRef is null ? Loc.Text("GitPushDetached") :
-        Upstream is null || !Ahead.HasValue ? Loc.Text("GitPushNotConfigured") :
-        Ahead > 0 ? Loc.Format("GitPushPending", Ahead) :
-        Behind > 0 ? Loc.Format("GitPullPending", Behind) : Loc.Text("GitPushCurrent");
+    public GitPushState PushState => State is not (GitState.Clean or GitState.Changed) ? GitPushState.None :
+        CommitId is null ? GitPushState.NoCommits :
+        HeadRef is null ? GitPushState.Detached :
+        Upstream is null || !Ahead.HasValue ? GitPushState.NotConfigured :
+        Ahead > 0 ? GitPushState.PendingPush :
+        Behind > 0 ? GitPushState.PendingPull : GitPushState.Current;
+    public bool HasPendingPush => PushState == GitPushState.PendingPush;
+    public string PushLabel => PushState switch
+    {
+        GitPushState.NoCommits => Loc.Text("GitNoCommits"),
+        GitPushState.Detached => Loc.Text("GitPushDetached"),
+        GitPushState.NotConfigured => Loc.Text("GitPushNotConfigured"),
+        GitPushState.PendingPush => Loc.Format("GitPushPending", Ahead),
+        GitPushState.PendingPull => Loc.Format("GitPullPending", Behind),
+        GitPushState.Current => Loc.Text("GitPushCurrent"),
+        _ => "—"
+    };
     public string PushHint => Upstream is null || !Ahead.HasValue
         ? Loc.Text("GitPushTrackingHint") : Loc.Format("GitPushTrackingCounts", Upstream, Ahead, Behind ?? 0);
 

@@ -164,6 +164,8 @@ public partial class MainWindow
             () => OpenProjectClick(this, new()), folderExists);
         if (VisualStudioInstallations.Supports(project.EntryFile))
             Add(Loc.Text("VisualStudioChange"), "\uE713", () => ChangeProjectVisualStudio(project), folderExists);
+        if (project.EntryFile is { } entryFile)
+            Add(Loc.Text("OpenProjectDefinition"), "\uE8A5", () => OpenPath(entryFile, offerEditor: true), File.Exists(entryFile));
         Add(Loc.Text("LD6F2F6CAD078"), "\uE838", () => ExplorerClick(this, new()), folderExists);
         Add(Loc.Text("L72C32847EB3E"), "\uE8C8", () => CopyPathClick(this, new()));
         var releaseProjects = ProjectTools.FindReleaseProjects(project.EntryFile);

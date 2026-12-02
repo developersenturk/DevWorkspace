@@ -168,6 +168,15 @@ internal static class WorkspaceScanner
                     (entry, kind) = ProjectDetection.Detect(current.Path, files, inMobileHost ? null : parentKind);
 
                 string relativePath = scope.Link is null ? Path.GetRelativePath(workspace.Root, current.Path) : LinkIdentity(current.Path);
+                bool explicitlyIncluded = scope.RootOnly || current.Path.Equals(scope.Link, StringComparison.OrdinalIgnoreCase) ||
+                    workspace.PreferenceFor(relativePath) != ProjectPreference.Empty ||
+                    !string.IsNullOrWhiteSpace(workspace.DescriptionFor(relativePath));
+                if (entry is not null && ProjectDetection.IsJavaScript(entry.FullName) && !isRepoRoot && !explicitlyIncluded &&
+                    GeneratedProjectDetection.IsGeneratedJavaScriptPackage(current.Path, files, directories))
+                {
+                    entry = null;
+                    kind = "";
+                }
                 if (entry is not null)
                 {
                     bool coveredBySolution = current.ParentSolution is { } parent &&

@@ -516,21 +516,9 @@
                         <dxg:GridColumn x:Name="PushStateColumn" Header="{DynamicResource GitPushColumn}" FieldName="Git.PushLabel" Width="145" MinWidth="110" VisibleIndex="5">
                             <dxg:GridColumn.CellTemplate>
                                 <DataTemplate>
-                                    <Border Margin="3,0" Padding="5,2" CornerRadius="4" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                            ToolTip="{Binding RowData.Row.Git.PushHint}">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="{DynamicResource BadgeNeutralSurface}"/>
-                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource BadgeNeutralText}"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding RowData.Row.Git.HasPendingPush}" Value="True">
-                                                        <Setter Property="Background" Value="{DynamicResource BadgeWarningSurface}"/>
-                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource BadgeWarningText}"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <TextBlock Text="{Binding RowData.Row.Git.PushLabel}" TextTrimming="CharacterEllipsis"/>
+                                    <Border DataContext="{Binding RowData.Row.Git}" Style="{StaticResource PushStatusBadge}"
+                                            ToolTip="{Binding PushHint}">
+                                        <TextBlock Text="{Binding PushLabel}" TextTrimming="CharacterEllipsis"/>
                                     </Border>
                                 </DataTemplate>
                             </dxg:GridColumn.CellTemplate>

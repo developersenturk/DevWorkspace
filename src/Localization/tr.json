@@ -17,6 +17,7 @@
   "GitPullPending": "↓ {0} alınacak",
   "GitPushCurrent": "Gönderilmiş",
   "GitNoCommits": "Commit yok",
+  "OpenProjectDefinition": "Proje dosyasını aç",
   "GitPushDetached": "Dal seçilmeli",
   "GitPushNotConfigured": "İzleme dalı yok",
   "GitPushTrackingHint": "Bu dalın uzak izleme hedefi yok veya hedefin durumu bilinmiyor. Gönderilmemiş commit sayısı belirlenemedi.",

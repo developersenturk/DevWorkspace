@@ -17,6 +17,7 @@
   "GitPullPending": "↓ {0} to pull",
   "GitPushCurrent": "Pushed",
   "GitNoCommits": "No commits",
+  "OpenProjectDefinition": "Open project file",
   "GitPushDetached": "Select a branch",
   "GitPushNotConfigured": "No tracking branch",
   "GitPushTrackingHint": "This branch has no upstream or its state is unknown. The number of unpushed commits could not be determined.",

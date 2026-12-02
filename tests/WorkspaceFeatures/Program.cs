@@ -18,6 +18,14 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args is ["--project-workflows"])
+        {
+            var application = new App { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+            ProjectWorkflowChecks.Run(Check);
+            application.Shutdown();
+            Console.WriteLine($"Project opening and push status: {_checks} checks passed.");
+            return;
+        }
         if (args is ["--git-selection-ui"])
         {
             var application = new App { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };

@@ -197,6 +197,12 @@ public partial class App : Application
             ["BadgeErrorText"] = BadgeBrush("#8C2338", "#FFD6DF"),
             ["BadgeNeutralSurface"] = BadgeBrush("#E9EDF3", "#343D4B"),
             ["BadgeNeutralText"] = BadgeBrush("#465368", "#D8E0EB"),
+            ["BadgeMutedSurface"] = BadgeBrush("#ECEDEF", "#414144"),
+            ["BadgeMutedText"] = BadgeBrush("#4C4F56", "#E0E1E5"),
+            ["BadgePendingSurface"] = BadgeBrush("#FFF0DD", "#5A3B1B"),
+            ["BadgePendingText"] = BadgeBrush("#8A4000", "#FFD9AE"),
+            ["BadgeInfoSurface"] = BadgeBrush("#DFEFFF", "#243E5B"),
+            ["BadgeInfoText"] = BadgeBrush("#174D83", "#CCE6FF"),
             ["WorkspaceBackground"] = window,
             ["MissingDiffLines"] = hatch
         };

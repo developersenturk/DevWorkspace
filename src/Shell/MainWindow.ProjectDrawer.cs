@@ -67,12 +67,12 @@ public partial class MainWindow
         ProjectDrawer.DataContext = project;
         DrawerEntryName.Text = Path.GetFileName(project.EntryFile) ?? "";
         DrawerEntryName.Visibility = project.EntryFile is null ? Visibility.Collapsed : Visibility.Visible;
-        DrawerOpenButton.Visibility = project.EntryFile is null ? Visibility.Collapsed : Visibility.Visible;
+        DrawerOpenButton.Visibility = Visibility.Visible;
+        DrawerOpenButton.IsEnabled = Directory.Exists(project.Folder);
         DrawerOpenButton.Content = project.Kind switch
         {
             "Visual Studio" => Loc.Text("L686C9A600047"),
-            ".NET / MSBuild" => Loc.Text("L439CC142CAA2"),
-            _ => Loc.Text("L9580C0E81F1F")
+            _ => Loc.Text("L439CC142CAA2")
         };
         string description = _workspace?.DescriptionFor(project.RelativePath) ?? "";
         DrawerPurposeText.Text = description;
@@ -81,7 +81,7 @@ public partial class MainWindow
         bool folderExists = Directory.Exists(project.Folder);
         DrawerBranch.Visibility = string.IsNullOrWhiteSpace(project.Git.Branch) ? Visibility.Collapsed : Visibility.Visible;
         DrawerOpenFolderButton.IsEnabled = folderExists;
-        DrawerOpenFolderButton.Style = (Style)ProjectDrawer.FindResource(project.EntryFile is null ? "DrawerPrimary" : "DrawerAction");
+        DrawerOpenFolderButton.Style = (Style)ProjectDrawer.FindResource("DrawerAction");
         DrawerGitButton.Visibility = project.Repository is null ? Visibility.Collapsed : Visibility.Visible;
         bool active = !project.Preference.Archived;
         DrawerGitInitButton.Visibility = active && project.Repository is null && folderExists
@@ -203,13 +203,8 @@ public partial class MainWindow
 
     private void DrawerOpenProjectClick(object sender, RoutedEventArgs e)
     {
-        if (_drawerProject is not { EntryFile: { } entry } project)
-            return;
-
-        if (project.Kind is "Visual Studio" or ".NET / MSBuild")
+        if (_drawerProject is { } project)
             OpenProject(project);
-        else if (OpenPath(entry, offerEditor: true))
-            RememberOpened(project);
     }
 
     private void DrawerOpenFolderClick(object sender, RoutedEventArgs e)

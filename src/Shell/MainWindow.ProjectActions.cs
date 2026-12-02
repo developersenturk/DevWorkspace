@@ -72,10 +72,10 @@ public partial class MainWindow
 
     private async Task OpenProjectAsync(ProjectEntry project)
     {
-        string path = project.Kind is "Visual Studio" or ".NET / MSBuild" ? project.EntryFile ?? project.Folder : project.Folder;
+        string path = ProjectOpening.TargetPath(project);
         string? workspaceRoot = _workspace?.Root;
         bool opened = VisualStudioInstallations.Supports(path)
-            ? await OpenVisualStudioAsync(path) : OpenPath(path, offerEditor: true);
+            ? await OpenVisualStudioAsync(path) : OpenProjectInEditor(path);
         if (opened && _workspace?.Root == workspaceRoot)
         {
             if (_workspace is { } workspace && IsSolution(path))

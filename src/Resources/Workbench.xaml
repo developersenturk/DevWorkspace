@@ -94,6 +94,37 @@
             </DataTrigger>
         </Style.Triggers>
     </Style>
+    <Style x:Key="PushStatusBadge" TargetType="Border">
+        <Setter Property="Margin" Value="3,0"/>
+        <Setter Property="Padding" Value="6,2"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Background" Value="{DynamicResource BadgeMutedSurface}"/>
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource BadgeMutedText}"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding PushState}" Value="Current">
+                <Setter Property="Background" Value="{DynamicResource BadgeSuccessSurface}"/>
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource BadgeSuccessText}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding PushState}" Value="PendingPush">
+                <Setter Property="Background" Value="{DynamicResource BadgePendingSurface}"/>
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource BadgePendingText}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding PushState}" Value="PendingPull">
+                <Setter Property="Background" Value="{DynamicResource BadgeInfoSurface}"/>
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource BadgeInfoText}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding PushState}" Value="NotConfigured">
+                <Setter Property="Background" Value="{DynamicResource BadgeWarningSurface}"/>
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource BadgeWarningText}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding PushState}" Value="Detached">
+                <Setter Property="Background" Value="{DynamicResource BadgeWarningSurface}"/>
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource BadgeWarningText}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
     <Style x:Key="StatusLabel" TargetType="TextBlock">
         <Setter Property="FontSize" Value="11"/>
         <Setter Property="FontWeight" Value="SemiBold"/>

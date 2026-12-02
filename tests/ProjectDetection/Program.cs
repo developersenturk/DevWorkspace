@@ -70,11 +70,58 @@ try
     Write("OnlyChecks/Checks.csproj", "<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>");
     Write("OnlyChecks/Applications.slnx", "<Solution><Project Path=\"Checks.csproj\" /></Solution>");
 
+    const string optimizerManifest = """{"type":"module"}""";
+    const string optimizerMetadata = """{"hash":"cache-hash","optimized":{},"chunks":{}}""";
+    void Cache(string path, bool metadata = true, string manifest = optimizerManifest)
+    {
+        Write(path + "/package.json", manifest);
+        if (metadata) Write(path + "/_metadata.json", optimizerMetadata);
+    }
+    Cache("Projects/Web/work/debug-cache/deps");
+    Cache("Projects/Web/work/design-cache/deps");
+    Cache("Projects/Web/.vite/deps_ssr");
+    Cache("Projects/Web/work/debug-cache/deps_temp_a1b2c3d4", metadata: false);
+    Cache("Projects/Web/.vite/deps_temp_1234abcd", metadata: false);
+    Cache("Projects/Web/work/cache/deps/ChildCache/deps");
+    Cache("Projects/Web/work/cache/deps");
+    Write("Projects/Web/work/cache/deps/RealChild/package.json", """{"name":"real-child","scripts":{"start":"vite"}}""");
+    Cache("Projects/Web/work/no-metadata-cache/deps", metadata: false);
+    Cache("Projects/Web/work/unknown/deps_temp_a1b2c3d4", metadata: false);
+    Cache("Projects/Web/work/broken-cache/deps");
+    Write("Projects/Web/work/broken-cache/deps/_metadata.json", "{");
+    Cache("Projects/Web/work/unfamiliar-cache/deps");
+    Write("Projects/Web/work/unfamiliar-cache/deps/_metadata.json", """{"hash":"cache-hash","optimized":[]}""");
+    Cache("Projects/Web/work/named-cache/deps", manifest: """{"type":"module","name":"real-package"}""");
+    Cache("Projects/Web/work/script-cache/deps", manifest: """{"type":"module","scripts":{"build":"vite build"}}""");
+    Cache("Projects/Web/work/library-cache/deps", manifest: """{"type":"module","exports":"./bundle.js"}""");
+    Cache("Projects/Web/work/workspace-cache/deps", manifest: """{"type":"module","workspaces":["packages/*"]}""");
+    Cache("Projects/Web/work/source-cache/deps");
+    Write("Projects/Web/work/source-cache/deps/Src/client.js", "");
+    Cache("Projects/Web/work/entry-cache/deps");
+    Write("Projects/Web/work/entry-cache/deps/index.js", "");
+    Cache("Projects/Web/work/mixed-cache/deps");
+    Write("Projects/Web/work/mixed-cache/deps/pubspec.yaml", "name: real_application");
+    Cache("Projects/Web/work/independent-cache/deps");
+    Write("Projects/Web/work/independent-cache/deps/.git/HEAD", "ref: refs/heads/main");
+    Cache("Projects/Web/work/worktree-cache/deps");
+    Write("Projects/Web/work/worktree-cache/deps/.git", "gitdir: missing-worktree-metadata");
+    Cache("Projects/Web/work/linked-cache/deps");
+    Cache("Projects/Web/work/file-linked-cache/deps");
+    Cache("Projects/Web/work/preferred-cache/deps");
+    Cache("Projects/Web/work/described-cache/deps");
+    Cache("RootCache/deps");
+    Write("Projects/Web/work/real-app/package.json", """{"scripts":{"start":"vite"}}""");
+
     var configJson = JsonSerializer.Serialize(new
     {
         SchemaVersion = 1, Name = "Tests", Folders = new[] { "Projects" }, ScanExclusions = Array.Empty<string>(),
-        LinkedProjects = new[] { Path.Combine(root, "LinkedChecks"), Path.Combine(root, "Projects/Flagged/Checks.csproj"), Path.Combine(root, "OnlyChecks/Applications.slnx") },
-        ProjectDescriptions = new Dictionary<string, string> { ["Projects/Controls/Preferred".Replace('/', Path.DirectorySeparatorChar)] = "Explicitly listed" }
+        LinkedProjects = new[] { Path.Combine(root, "LinkedChecks"), Path.Combine(root, "Projects/Flagged/Checks.csproj"), Path.Combine(root, "OnlyChecks/Applications.slnx"),
+            Path.Combine(root, "Projects/Web/work/linked-cache/deps"), Path.Combine(root, "Projects/Web/work/file-linked-cache/deps/package.json") }.Select(Path.GetFullPath).ToArray(),
+        ProjectDescriptions = new Dictionary<string, string> {
+            ["Projects/Controls/Preferred".Replace('/', Path.DirectorySeparatorChar)] = "Explicitly listed",
+            ["Projects/Web/work/described-cache/deps".Replace('/', Path.DirectorySeparatorChar)] = "Explicitly listed" },
+        ProjectPreferences = new Dictionary<string, object> {
+            ["Projects/Web/work/preferred-cache/deps".Replace('/', Path.DirectorySeparatorChar)] = new { Favorite = true } }
     });
     var config = JsonSerializer.Deserialize(configJson, Type("WorkspaceConfig"))!;
     var workspace = Activator.CreateInstance(Type("Workspace"), root, config)!;
@@ -116,7 +163,57 @@ try
         passed++;
     }
     if (!File.Exists(Path.Combine(root, "Projects/Product/tests/ConsoleRunner/Runner.csproj"))) throw new Exception("Test sources must remain intact");
+    foreach (string path in new[] { "debug-cache/deps", "design-cache/deps", "debug-cache/deps_temp_a1b2c3d4", "cache/deps", "cache/deps/ChildCache/deps" })
+    {
+        string folder = Path.GetFullPath(Path.Combine(root, "Projects/Web/work/" + path));
+        if (projects.Any(project => (string)Property(project, "Folder")! == folder) ||
+            components.Any(component => (string)Property(component, "Folder")! == folder))
+            throw new Exception("Generated cache should not be a project or component: " + path);
+        if (!File.Exists(Path.Combine(folder, "package.json"))) throw new Exception("Cache files must remain intact");
+        passed++;
+    }
+    foreach (string path in new[] { "deps_ssr", "deps_temp_1234abcd" })
+    {
+        string folder = Path.GetFullPath(Path.Combine(root, "Projects/Web/.vite/" + path));
+        if (projects.Any(project => (string)Property(project, "Folder")! == folder)) throw new Exception("Optimizer cache was listed: " + path);
+        passed++;
+    }
+    foreach (string path in new[] { "no-metadata-cache/deps", "unknown/deps_temp_a1b2c3d4", "broken-cache/deps", "unfamiliar-cache/deps",
+        "named-cache/deps", "script-cache/deps", "library-cache/deps", "workspace-cache/deps", "source-cache/deps", "entry-cache/deps",
+        "mixed-cache/deps", "independent-cache/deps", "worktree-cache/deps", "linked-cache/deps", "file-linked-cache/deps",
+        "preferred-cache/deps", "described-cache/deps", "cache/deps/RealChild", "real-app" })
+        Expect("Projects/Web/work/" + path, false);
+    string cacheRoot = Path.Combine(root, "RootCache/deps");
+    var rootWorkspace = Activator.CreateInstance(Type("Workspace"), cacheRoot, config)!;
+    var rootScan = (Task)Type("WorkspaceScanner").GetMethod("ScanAsync")!.Invoke(null, [rootWorkspace, CancellationToken.None])!;
+    await rootScan;
+    if (!((IEnumerable)Property(Property(rootScan, "Result")!, "Projects")!).Cast<object>()
+        .Any(project => (string)Property(project, "Folder")! == cacheRoot)) throw new Exception("Explicit workspace root must remain visible");
+    passed++;
     Console.WriteLine($"{passed} scanner checks passed.");
+
+    if (args is ["--verify-generated", var workspaceRoot, .. var generatedFolders])
+    {
+        var actualWorkspace = Type("Workspace").GetMethod("Open")!.Invoke(null, [workspaceRoot])!;
+        var actualConfig = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(Property(actualWorkspace, "Config")))!;
+        // Verify automatic filtering without changing the user's persisted hidden-folder preferences.
+        actualConfig["HiddenFolders"] = null;
+        var visibleConfig = JsonSerializer.Deserialize(actualConfig.ToJsonString(), Type("WorkspaceConfig"))!;
+        var visibleWorkspace = Activator.CreateInstance(Type("Workspace"), workspaceRoot, visibleConfig)!;
+        var actualScan = (Task)Type("WorkspaceScanner").GetMethod("ScanAsync")!.Invoke(null, [visibleWorkspace, CancellationToken.None])!;
+        await actualScan;
+        var actualResult = Property(actualScan, "Result")!;
+        var actualProjects = ((IEnumerable)Property(actualResult, "Projects")!).Cast<object>().ToArray();
+        foreach (string generated in generatedFolders)
+        {
+            string folder = Path.GetFullPath(Path.Combine(workspaceRoot, generated));
+            if (!File.Exists(Path.Combine(folder, "package.json")) || actualProjects.Any(project =>
+                string.Equals((string?)Property(project, "Folder"), folder, StringComparison.OrdinalIgnoreCase)))
+                throw new Exception("Actual generated cache verification failed: " + folder);
+            Console.WriteLine("PASS actual cache automatically filtered: " + folder);
+        }
+        Console.WriteLine($"PASS actual workspace with hidden folders enabled in memory: {actualProjects.Length} projects.");
+    }
 
     if (args is ["--hide-tests", var actualRoot])
     {
@@ -130,7 +227,7 @@ try
         Console.WriteLine($"PASS actual workspace: {actualProjects.Length} production projects; test projects hidden.");
     }
 
-    if (args.Length == 3)
+    if (args.Length == 3 && args[0] != "--verify-generated")
     {
         var realWorkspace = Type("Workspace").GetMethod("Open")!.Invoke(null, [args[0]])!;
         var realScan = (Task)Type("WorkspaceScanner").GetMethod("ScanAsync")!.Invoke(null, [realWorkspace, CancellationToken.None])!;
