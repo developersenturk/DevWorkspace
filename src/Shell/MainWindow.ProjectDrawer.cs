@@ -103,7 +103,8 @@ public partial class MainWindow
             {
                 Component = component,
                 Detail = $"{component.Role} · {component.Kind} · {Path.GetRelativePath(project.Folder, component.Folder)}",
-                Action = IsComponentLinked(component) ? Loc.Text("L150C17378129") : Loc.Text("L1E9D51D99DCE")
+                Action = component.SharesRepository ? Loc.Text("L439CC142CAA2") :
+                    IsComponentLinked(component) ? Loc.Text("L150C17378129") : Loc.Text("L1E9D51D99DCE")
             }).ToArray();
         DrawerComponents.ItemsSource = components;
         DrawerComponentsCard.Visibility = components.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -121,6 +122,15 @@ public partial class MainWindow
         if (_busy || _workspace is not { } workspace || _drawerProject is not { } owner ||
             sender is not Button { Tag: ProjectComponent component })
             return;
+
+        if (component.SharesRepository)
+        {
+            if (VisualStudioInstallations.Supports(component.EntryFile))
+                await OpenVisualStudioAsync(component.EntryFile!);
+            else
+                OpenProjectInEditor(component.Folder);
+            return;
+        }
 
         await SetComponentRowAsync(workspace, component.Folder, owner.RelativePath, IsComponentLinked(component), returnToOwner: false);
     }

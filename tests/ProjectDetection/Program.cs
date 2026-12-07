@@ -112,15 +112,44 @@ try
     Cache("RootCache/deps");
     Write("Projects/Web/work/real-app/package.json", """{"scripts":{"start":"vite"}}""");
 
+    Write("Projects/Shared/.git/HEAD", "ref: refs/heads/main");
+    Write("Projects/Shared/package.json", """{"scripts":{"dev":"vite"}}""");
+    Write("Projects/Shared/Marketing/package.json", """{"scripts":{"build":"vite build"}}""");
+    Write("Projects/Shared/Server/Server.csproj", "<Project />");
+    Write("Projects/Shared/Server/Assets/package.json", """{"private":true,"dependencies":{"jquery":"3.7.1"}}""");
+    Write("Projects/Shared/Independent/.git/HEAD", "ref: refs/heads/main");
+    Write("Projects/Shared/Independent/package.json", "{}");
+    Write("Projects/Shared/Worktree/.git", "gitdir: missing-worktree-metadata");
+    Write("Projects/Shared/Worktree/package.json", "{}");
+    Write("Projects/RepositoryOnly/.git/HEAD", "ref: refs/heads/main");
+    Write("Projects/RepositoryOnly/Api/package.json", "{}");
+    Write("Projects/RepositoryOnly/Client/package.json", "{}");
+    Write("Projects/BackupManager/package.json", "{}");
+    string[] backupFolders = ["Projects/Shared/Marketing/work/seo-backups/2026-12-02-search-console",
+        "Projects/Shared/backups/Copy", "Projects/Shared/Backup/Copy", "Projects/Shared/Yedek/Copy",
+        "Projects/Shared/YEDEKLER/Copy", "Projects/Shared/release-backup/Copy", "Projects/Shared/backup-2026-12-02/Copy",
+        "Projects/Shared/.backups/Copy", "Projects/Shared/linked-backups/Copy",
+        "Projects/Shared/file-backups/Copy", "Backups/Standalone"];
+    foreach (string backup in backupFolders)
+    {
+        Write(backup + "/package.json", """{"scripts":{"build":"vite build"}}""");
+        // Copied Git metadata must not turn a backup into an independent project.
+        Write(backup + "/.git/HEAD", "ref: refs/heads/main");
+    }
+
     var configJson = JsonSerializer.Serialize(new
     {
         SchemaVersion = 1, Name = "Tests", Folders = new[] { "Projects" }, ScanExclusions = Array.Empty<string>(),
         LinkedProjects = new[] { Path.Combine(root, "LinkedChecks"), Path.Combine(root, "Projects/Flagged/Checks.csproj"), Path.Combine(root, "OnlyChecks/Applications.slnx"),
-            Path.Combine(root, "Projects/Web/work/linked-cache/deps"), Path.Combine(root, "Projects/Web/work/file-linked-cache/deps/package.json") }.Select(Path.GetFullPath).ToArray(),
+            Path.Combine(root, "Projects/Web/work/linked-cache/deps"), Path.Combine(root, "Projects/Web/work/file-linked-cache/deps/package.json"),
+            Path.Combine(root, "Projects/Shared/Marketing"), Path.Combine(root, "Projects/Shared/Marketing/package.json"),
+            Path.Combine(root, "Projects/Shared/linked-backups/Copy"), Path.Combine(root, "Projects/Shared/file-backups/Copy/package.json") }.Select(Path.GetFullPath).ToArray(),
         ProjectDescriptions = new Dictionary<string, string> {
             ["Projects/Controls/Preferred".Replace('/', Path.DirectorySeparatorChar)] = "Explicitly listed",
+            ["Projects/Shared/Marketing".Replace('/', Path.DirectorySeparatorChar)] = "Explicitly listed subproject",
             ["Projects/Web/work/described-cache/deps".Replace('/', Path.DirectorySeparatorChar)] = "Explicitly listed" },
         ProjectPreferences = new Dictionary<string, object> {
+            ["Projects/Shared/Marketing".Replace('/', Path.DirectorySeparatorChar)] = new { Favorite = true },
             ["Projects/Web/work/preferred-cache/deps".Replace('/', Path.DirectorySeparatorChar)] = new { Favorite = true } }
     });
     var config = JsonSerializer.Deserialize(configJson, Type("WorkspaceConfig"))!;
@@ -183,6 +212,50 @@ try
         "mixed-cache/deps", "independent-cache/deps", "worktree-cache/deps", "linked-cache/deps", "file-linked-cache/deps",
         "preferred-cache/deps", "described-cache/deps", "cache/deps/RealChild", "real-app" })
         Expect("Projects/Web/work/" + path, false);
+    Expect("Projects/Shared", false);
+    Expect("Projects/Shared/Marketing", true, "Projects/Shared");
+    Expect("Projects/Shared/Server", true, "Projects/Shared");
+    Expect("Projects/Shared/Server/Assets", true, "Projects/Shared");
+    Expect("Projects/Shared/Independent", false);
+    Expect("Projects/Shared/Worktree", false);
+    Expect("Projects/RepositoryOnly", false);
+    Expect("Projects/RepositoryOnly/Api", true, "Projects/RepositoryOnly");
+    Expect("Projects/RepositoryOnly/Client", true, "Projects/RepositoryOnly");
+    Expect("Projects/BackupManager", false);
+    if (projects.Where(project => Property(project, "Repository") is not null)
+        .GroupBy(project => (string)Property(project, "Repository")!, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() != 1))
+        throw new Exception("Each repository must appear exactly once, including linked subprojects");
+    passed++;
+    foreach (string backup in backupFolders)
+    {
+        string folder = Path.GetFullPath(Path.Combine(root, backup));
+        if (projects.Concat(components).Any(item => string.Equals((string?)Property(item, "Folder"), folder, StringComparison.OrdinalIgnoreCase)))
+            throw new Exception("Backup must not be listed as a project or component: " + backup);
+        if (!File.Exists(Path.Combine(folder, "package.json"))) throw new Exception("Backup files must remain intact");
+        passed++;
+    }
+    foreach (var component in components.Where(component => (string)Property(component, "OwnerFolder")! == Path.GetFullPath(Path.Combine(root, "Projects/Shared"))))
+    {
+        if (Property(component, "SharesRepository") is not true || Property(component, "EntryFile") is not string file || !File.Exists(file))
+            throw new Exception("Shared-repository components must retain their opening target");
+        passed++;
+    }
+    var subtreeWorkspace = Activator.CreateInstance(Type("Workspace"), Path.Combine(root, "Projects/RepositoryOnly"), config)!;
+    var subtreeScan = (Task)Type("WorkspaceScanner").GetMethod("ScanAsync")!.Invoke(null, [subtreeWorkspace, CancellationToken.None])!;
+    await subtreeScan;
+    var subtreeProjects = ((IEnumerable)Property(Property(subtreeScan, "Result")!, "Projects")!).Cast<object>().ToArray();
+    if (subtreeProjects.Count(project => string.Equals((string?)Property(project, "Repository"),
+        Path.GetFullPath(Path.Combine(root, "Projects/RepositoryOnly")), StringComparison.OrdinalIgnoreCase)) != 1)
+        throw new Exception("A repository without a root manifest must still have one root entry");
+    passed++;
+    var insideWorkspace = Activator.CreateInstance(Type("Workspace"), Path.Combine(root, "Projects/Shared/Server"), config)!;
+    var insideScan = (Task)Type("WorkspaceScanner").GetMethod("ScanAsync")!.Invoke(null, [insideWorkspace, CancellationToken.None])!;
+    await insideScan;
+    var insideProjects = ((IEnumerable)Property(Property(insideScan, "Result")!, "Projects")!).Cast<object>().ToArray();
+    if (insideProjects.Count(project => string.Equals((string?)Property(project, "Repository"),
+        Path.GetFullPath(Path.Combine(root, "Projects/Shared")), StringComparison.OrdinalIgnoreCase)) != 1)
+        throw new Exception("Opening a workspace inside a repository must find its ancestor Git root");
+    passed++;
     string cacheRoot = Path.Combine(root, "RootCache/deps");
     var rootWorkspace = Activator.CreateInstance(Type("Workspace"), cacheRoot, config)!;
     var rootScan = (Task)Type("WorkspaceScanner").GetMethod("ScanAsync")!.Invoke(null, [rootWorkspace, CancellationToken.None])!;
@@ -191,6 +264,33 @@ try
         .Any(project => (string)Property(project, "Folder")! == cacheRoot)) throw new Exception("Explicit workspace root must remain visible");
     passed++;
     Console.WriteLine($"{passed} scanner checks passed.");
+
+    if (args is ["--verify-repositories", var repositoryWorkspaceRoot, .. var expectedRepositories])
+    {
+        var realWorkspace = Type("Workspace").GetMethod("Open")!.Invoke(null, [repositoryWorkspaceRoot])!;
+        var realScan = (Task)Type("WorkspaceScanner").GetMethod("ScanAsync")!.Invoke(null, [realWorkspace, CancellationToken.None])!;
+        await realScan;
+        var realResult = Property(realScan, "Result")!;
+        var actualProjects = ((IEnumerable)Property(realResult, "Projects")!).Cast<object>().ToArray();
+        var actualComponents = ((IEnumerable)Property(realResult, "Components")!).Cast<object>().ToArray();
+        if (actualProjects.Where(project => Property(project, "Repository") is not null)
+            .GroupBy(project => (string)Property(project, "Repository")!, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() != 1))
+            throw new Exception("Actual workspace contains duplicate repository entries");
+        foreach (var item in actualProjects.Concat(actualComponents))
+            if ((bool)Type("BackupFolderDetection").GetMethod("IsBackupFolder", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, [Property(item, "Folder")])!) throw new Exception("Actual backup was listed");
+        foreach (string repository in expectedRepositories)
+        {
+            string folder = Path.GetFullPath(repository);
+            var entry = actualProjects.Single(project => string.Equals((string?)Property(project, "Repository"), folder, StringComparison.OrdinalIgnoreCase));
+            if (!string.Equals((string?)Property(entry, "Folder"), folder, StringComparison.OrdinalIgnoreCase))
+                throw new Exception("Actual repository root must own the single row: " + folder);
+            Console.WriteLine($"PASS actual repository: {Property(entry, "Name")} | {folder} | changes={Property(Property(entry, "Git")!, "Changes")}");
+            foreach (var component in actualComponents.Where(component => string.Equals((string?)Property(component, "OwnerFolder"), folder, StringComparison.OrdinalIgnoreCase)))
+                Console.WriteLine("  Component: " + Property(component, "Folder"));
+        }
+        Console.WriteLine($"PASS actual workspace: {actualProjects.Length} entries; repositories unique; backups excluded.");
+    }
 
     if (args is ["--verify-generated", var workspaceRoot, .. var generatedFolders])
     {
@@ -227,7 +327,7 @@ try
         Console.WriteLine($"PASS actual workspace: {actualProjects.Length} production projects; test projects hidden.");
     }
 
-    if (args.Length == 3 && args[0] != "--verify-generated")
+    if (args.Length == 3 && !args[0].StartsWith("--", StringComparison.Ordinal))
     {
         var realWorkspace = Type("Workspace").GetMethod("Open")!.Invoke(null, [args[0]])!;
         var realScan = (Task)Type("WorkspaceScanner").GetMethod("ScanAsync")!.Invoke(null, [realWorkspace, CancellationToken.None])!;

@@ -18,6 +18,7 @@
   "GitPushCurrent": "Pushed",
   "GitNoCommits": "No commits",
   "OpenProjectDefinition": "Open project file",
+  "RepositoryComponent": "Subproject",
   "GitPushDetached": "Select a branch",
   "GitPushNotConfigured": "No tracking branch",
   "GitPushTrackingHint": "This branch has no upstream or its state is unknown. The number of unpushed commits could not be determined.",

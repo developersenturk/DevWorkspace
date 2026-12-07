@@ -1,6 +1,5 @@
-## Proje tarama ve açma iyileştirmeleri
+## Proje listesi ve Git deposu iyileştirmeleri
 
-- Üretilmiş JavaScript bağımlılık önbellekleri ve yarım kalmış geçici önbellekler artık ayrı proje olarak listelenmez. Gerçek alt projeler, bağımsız Git depoları ve açıkça eklenen projeler korunur.
-- Push durumu etiketleri artık durumlarına göre renklidir: gönderilmiş commitler yeşil, gönderim bekleyenler turuncu, alınacak güncellemeler mavi, izleme hedefi eksik olanlar sarı ve commit bulunmayan projeler gri gösterilir.
-- Projeyi aç işlemi Flutter, web ve benzeri klasör tabanlı projeleri tüm yapısıyla Visual Studio Code'da açar. Yan panel, sağ tık menüsü ve hızlı açma aynı davranışı kullanır; Visual Studio çözüm ve proje dosyaları uygun Visual Studio akışında açılır.
-- Proje tanımlama dosyasını tek başına açmak için sağ tık menüsüne Proje dosyasını aç seçeneği eklendi. Klasörü aç işlemi Dosya Gezgini'ni açmaya devam eder.
+- Aynı Git deposuna bağlı projeler artık listede tek kayıt olarak gösterilir. Git durumu ve değişiklik sayısı alt klasörler için tekrarlanmaz; bağımsız Git depoları ayrı kalır.
+- Aynı depodaki alt projeler ana kaydın Proje bileşenleri bölümünden açılabilir. Bağlantı olarak eklenmiş alt projeler de aynı depo için ek satır oluşturmaz.
+- Yedek klasörleri ve içlerindeki kopyalanmış proje dosyaları artık proje listesine alınmaz.

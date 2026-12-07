@@ -30,7 +30,8 @@ internal sealed record ProjectEntry(
         (Preference.Commands ?? []).SequenceEqual(other.Preference.Commands ?? []);
 }
 
-internal sealed record ProjectComponent(string OwnerFolder, string Folder, string Name, string Kind, string Role);
+internal sealed record ProjectComponent(string OwnerFolder, string Folder, string Name, string Kind, string Role,
+    string? EntryFile = null, bool SharesRepository = false);
 
 internal sealed record ScanResult(
     IReadOnlyList<ProjectEntry> Projects, int Repositories, int SkippedDirectories, IReadOnlyList<WorkspaceFolder> Folders,
@@ -54,7 +55,7 @@ internal static class WorkspaceScanner
         var repoFallbacks = new Dictionary<string, ProjectEntry>(StringComparer.OrdinalIgnoreCase);
         var exclusions = new HashSet<string>(workspace.Config.ScanExclusions, StringComparer.OrdinalIgnoreCase) { ".git" };
         exclusions.UnionWith(ProjectDetection.GeneratedFolders);
-        string? workspaceRepo = HasGitMarker(workspace.Root) ? workspace.Root : null;
+        string? workspaceRepo = FindGitRoot(workspace.Root);
         int skipped = 0;
 
         WorkspaceFolder[] layout = workspace.GetFolders();
@@ -73,8 +74,8 @@ internal static class WorkspaceScanner
                 scopes.Add(new(Loc.Text("L68F3F11503E7"), link, link));
             else if (File.Exists(link) && IsProjectFile(link))
             {
-                if (TestProjectDetection.IsTestProject(link)) continue;
                 string parent = Path.GetDirectoryName(link)!;
+                if (TestProjectDetection.IsTestProject(link) || BackupFolderDetection.IsBackupFolder(parent)) continue;
                 string kind = KindForFile(link);
                 string name = ProjectName(link, Path.GetFileName(parent), kind);
                 projects.Add(new(name, Loc.Text("L68F3F11503E7"), LinkIdentity(link), parent, link,
@@ -88,7 +89,7 @@ internal static class WorkspaceScanner
         string? rootKind = null;
         foreach (ScanScope scope in scopes)
         {
-            if (TestProjectDetection.IsTestFolder(scope.Folder)) continue;
+            if (TestProjectDetection.IsTestFolder(scope.Folder) || BackupFolderDetection.IsBackupFolder(scope.Folder)) continue;
             if (scope.Link is null && !scope.RootOnly &&
                 ProjectDetection.IsProjectMetadataFolder(new(scope.Folder), rootKind))
                 continue;
@@ -103,7 +104,7 @@ internal static class WorkspaceScanner
             while (pending.TryPop(out FolderScan? current))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (TestProjectDetection.IsTestFolder(current.Path)) continue;
+                if (TestProjectDetection.IsTestFolder(current.Path) || BackupFolderDetection.IsBackupFolder(current.Path)) continue;
                 string folderName = Path.GetFileName(current.Path);
                 if (folderName.Length == 0)
                     folderName = workspace.Config.Name;
@@ -199,7 +200,7 @@ internal static class WorkspaceScanner
                         ownerFolder = current.Path;
                     }
                     else
-                        components.Add(new(ownerFolder!, current.Path, name, kind, role!));
+                        components.Add(new(ownerFolder!, current.Path, name, kind, role!, entry.FullName));
                 }
                 else if (isRepoRoot && !testOnlyFolders.Contains(current.Path))
                     repoFallbacks.TryAdd(current.Path, new(folderName, scope.Category, relativePath, current.Path, null, Loc.Text("LB9C67E2C19F8"), repo, new(GitState.None), LinkPath: scope.Link));
@@ -233,14 +234,16 @@ internal static class WorkspaceScanner
                     Loc.Text("L153E900124CF"), FindGitRoot(scope.Folder), new(GitState.None), LinkPath: scope.Link));
         }
 
-        var representedRepos = projects.Select(project => project.Repository).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        projects.AddRange(repoFallbacks.Where(item => !representedRepos.Contains(item.Key)).Select(item => item.Value));
+        // Keep repository roots as candidates even when only a child contains a project manifest.
+        projects.AddRange(repoFallbacks.Values);
         projects = projects.OrderBy(project => project.LinkPath is not null)
             .Where(project => !TestProjectDetection.IsTestFolder(project.Folder) &&
+                !BackupFolderDetection.IsBackupFolder(project.Folder) &&
                 (project.EntryFile is null || !TestProjectDetection.IsTestProject(project.EntryFile)))
             .DistinctBy(project => project.EntryFile ?? project.Folder, StringComparer.OrdinalIgnoreCase).ToList();
 
         projects = projects.Select(project => project with { SavedPreference = workspace.PreferenceFor(project.RelativePath) }).ToList();
+        projects = ConsolidateRepositories(projects, components);
         string[] repos = projects.Where(project => !project.Preference.Archived).Select(project => project.Repository)
             .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var statuses = new ConcurrentDictionary<string, GitStatus>(StringComparer.OrdinalIgnoreCase);
@@ -264,6 +267,41 @@ internal static class WorkspaceScanner
             .ThenBy(project => project.RelativePath, StringComparer.OrdinalIgnoreCase)
             .ToArray();
         return new(result, repos.Length, skipped, [.. layout, .. subfolders], components);
+    }
+
+    private static List<ProjectEntry> ConsolidateRepositories(List<ProjectEntry> projects, List<ProjectComponent> components)
+    {
+        var result = projects.Where(project => project.Repository is null).ToList();
+        var owners = new Dictionary<string, ProjectEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var repository in projects.Where(project => project.Repository is not null)
+            .GroupBy(project => Path.TrimEndingDirectorySeparator(Path.GetFullPath(project.Repository!)), StringComparer.OrdinalIgnoreCase))
+        {
+            var owner = repository.OrderByDescending(project =>
+                    Path.TrimEndingDirectorySeparator(Path.GetFullPath(project.Folder)).Equals(repository.Key, StringComparison.OrdinalIgnoreCase))
+                .ThenBy(project => project.LinkPath is not null)
+                .ThenBy(project => project.Folder.Length)
+                .ThenBy(project => project.RelativePath, StringComparer.OrdinalIgnoreCase)
+                .First() with { Repository = repository.Key };
+            result.Add(owner);
+            foreach (var project in repository)
+            {
+                owners[project.Folder] = owner;
+                if (!project.Folder.Equals(owner.Folder, StringComparison.OrdinalIgnoreCase))
+                    components.Add(new(owner.Folder, project.Folder, project.Name, project.Kind,
+                        Loc.Text("RepositoryComponent"), project.EntryFile, SharesRepository: true));
+            }
+        }
+
+        // Embedded components of a folded child remain accessible from the repository's single row.
+        var consolidated = components.Select(component => owners.TryGetValue(component.OwnerFolder, out var owner)
+                ? component with { OwnerFolder = owner.Folder, SharesRepository = true } : component)
+            .Where(component => !component.Folder.Equals(component.OwnerFolder, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(component => component.OwnerFolder, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(group => group.DistinctBy(component => component.Folder, StringComparer.OrdinalIgnoreCase))
+            .ToArray();
+        components.Clear();
+        components.AddRange(consolidated);
+        return result;
     }
 
     private static bool HasGitMarker(string directory)

@@ -18,6 +18,7 @@
   "GitPushCurrent": "Gönderilmiş",
   "GitNoCommits": "Commit yok",
   "OpenProjectDefinition": "Proje dosyasını aç",
+  "RepositoryComponent": "Alt proje",
   "GitPushDetached": "Dal seçilmeli",
   "GitPushNotConfigured": "İzleme dalı yok",
   "GitPushTrackingHint": "Bu dalın uzak izleme hedefi yok veya hedefin durumu bilinmiyor. Gönderilmemiş commit sayısı belirlenemedi.",

@@ -134,7 +134,7 @@ public partial class MainWindow
 
         bool archived = project.Preference.Archived;
         var components = _projectComponents.Where(component =>
-            component.OwnerFolder.Equals(project.Folder, StringComparison.OrdinalIgnoreCase)).ToArray();
+            !component.SharesRepository && component.OwnerFolder.Equals(project.Folder, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (!archived && components.Length > 0)
         {
             string[] opened = components.Where(IsComponentLinked).Select(component => component.Folder)
