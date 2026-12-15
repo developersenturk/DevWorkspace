@@ -70,18 +70,34 @@ public partial class MainWindow
 
     private async void OpenProject(ProjectEntry project) => await OpenProjectAsync(project);
 
-    private async Task OpenProjectAsync(ProjectEntry project)
+    private bool _openingProject;
+
+    private Task OpenProjectAsync(ProjectEntry project) => OpenProjectAsync(project, chooseVisualStudio: false);
+
+    private async Task OpenProjectAsync(ProjectEntry project, bool chooseVisualStudio)
     {
-        string path = ProjectOpening.TargetPath(project);
-        string? workspaceRoot = _workspace?.Root;
-        bool opened = VisualStudioInstallations.Supports(path)
-            ? await OpenVisualStudioAsync(path) : OpenProjectInEditor(path);
-        if (opened && _workspace?.Root == workspaceRoot)
+        if (_openingProject || _closing.IsCancellationRequested) return;
+        _openingProject = true;
+        try
         {
-            if (_workspace is { } workspace && IsSolution(path))
-                _session.RememberSolution(workspace.Root, path);
-            RememberOpened(project);
+            string path = ProjectOpening.TargetPath(project);
+            string? workspaceRoot = _workspace?.Root;
+            if (project.Repository is not null)
+            {
+                var check = new ProjectOpenGitWindow(project, _closing.Token) { Owner = this };
+                if (check.ShowDialog() != true || _closing.IsCancellationRequested) return;
+                ScheduleWorkspaceRefresh();
+            }
+            bool opened = VisualStudioInstallations.Supports(path)
+                ? await OpenVisualStudioAsync(path, chooseVisualStudio) : OpenProjectInEditor(path);
+            if (opened && _workspace?.Root == workspaceRoot)
+            {
+                if (_workspace is { } workspace && IsSolution(path))
+                    _session.RememberSolution(workspace.Root, path);
+                RememberOpened(project);
+            }
         }
+        finally { _openingProject = false; }
     }
 
     private void RememberOpened(ProjectEntry project)
@@ -134,7 +150,11 @@ public partial class MainWindow
         if (project is not null)
             OpenProject(project);
         else
-            await OpenVisualStudioAsync(path);
+        {
+            string folder = Path.GetDirectoryName(path)!;
+            await OpenProjectAsync(new ProjectEntry(Path.GetFileNameWithoutExtension(path), "", path, folder, path,
+                "Visual Studio", WorkspaceScanner.FindGitRoot(folder), new(GitState.None)));
+        }
     }
 
     private async void FavoriteClick(object sender, RoutedEventArgs e) =>

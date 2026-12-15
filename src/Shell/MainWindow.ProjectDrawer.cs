@@ -125,10 +125,7 @@ public partial class MainWindow
 
         if (component.SharesRepository)
         {
-            if (VisualStudioInstallations.Supports(component.EntryFile))
-                await OpenVisualStudioAsync(component.EntryFile!);
-            else
-                OpenProjectInEditor(component.Folder);
+            await OpenProjectAsync(owner with { Folder = component.Folder, EntryFile = component.EntryFile });
             return;
         }
 

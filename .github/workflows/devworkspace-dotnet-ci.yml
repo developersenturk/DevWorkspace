@@ -33,6 +33,8 @@ jobs:
         run: dotnet build "$env:DEVWORKSPACE_TARGET" --configuration Debug --no-restore
       - name: Verify project detection
         run: dotnet run --project tests/ProjectDetection/ProjectDetection.csproj --configuration Debug
+      - name: Verify Git checks before opening projects
+        run: dotnet run --project tests/WorkspaceFeatures/WorkspaceFeatures.csproj --configuration Debug -- --project-open-git
       - name: Verify application updates
         run: dotnet run --project tests/AppUpdates/AppUpdates.csproj --configuration Debug
       - name: Verify portable profiles and report privacy

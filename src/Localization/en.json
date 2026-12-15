@@ -1367,5 +1367,21 @@
   "StartupProjects": "Projects",
   "StartupWorkspace": "Workspace",
   "StartupClose": "Cancel startup",
-  "StartupLocal": "Your local workspace"
+  "StartupLocal": "Your local workspace",
+  "OpenGitTitle": "Check for project updates",
+  "OpenGitChecking": "Checking the remote repository…",
+  "OpenGitFetchHint": "Fetching the latest information before opening your project. Your working files will stay as they are until you choose Pull and open.",
+  "OpenGitIncomingTitle": "New changes are available",
+  "OpenGitIncoming": "The {1} branch is {0} commit(s) behind {2}.",
+  "OpenGitChoiceHint": "Update your project before opening it, or continue with your current files.",
+  "OpenGitPull": "Pull and open",
+  "OpenGitContinue": "Open current files",
+  "OpenGitUnverifiedTitle": "Could not verify project updates",
+  "OpenGitNoTracking": "The current branch has no available remote tracking branch. Configure its upstream in Git to check for incoming commits.",
+  "OpenGitDiverged": "Both the local and remote branches have new commits. Resolve the diverged history in Git before updating here.",
+  "OpenGitPulling": "Updating the project…",
+  "OpenGitPullFailed": "The project could not be updated",
+  "OpenGitPullFailedHint": "Pull did not complete successfully. Review the Git status before continuing.",
+  "OpenGitFetchFailedHint": "The remote check could not be completed. Your project may have incoming changes.",
+  "OpenGitContinueHint": "You can open the current files, or cancel and resolve the issue in Git."
 }

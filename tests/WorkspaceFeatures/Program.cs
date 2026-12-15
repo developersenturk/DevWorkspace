@@ -18,6 +18,29 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args is ["--project-open-git"])
+        {
+            Loc.Initialize("en");
+            Task.Run(() => ProjectOpenGitChecks.RunAsync(Check)).GetAwaiter().GetResult();
+            Console.WriteLine($"Project opening Git check: {_checks} checks passed.");
+            return;
+        }
+        if (args is ["--project-open-ui"])
+        {
+            var application = new App { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+            ProjectOpenGitUiChecks.Run(Check);
+            application.Shutdown();
+            Console.WriteLine($"Project opening Git UI: {_checks} checks passed.");
+            return;
+        }
+        if (args is ["--project-open-preview", var openingRepository, var openingLanguage])
+        {
+            var application = new App();
+            Loc.Initialize(openingLanguage);
+            application.Resources.MergedDictionaries.Add(Loc.CreateResources());
+            application.Run(new ProjectOpenGitWindow(Project("Example project", openingRepository, repository: openingRepository), default) { ShowInTaskbar = true });
+            return;
+        }
         if (args is ["--project-workflows"])
         {
             var application = new App { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };

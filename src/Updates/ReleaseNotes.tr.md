@@ -1,5 +1,7 @@
-## Proje listesi ve Git deposu iyileştirmeleri
+## Projeyi açmadan önce Git güncellik kontrolü
 
-- Aynı Git deposuna bağlı projeler artık listede tek kayıt olarak gösterilir. Git durumu ve değişiklik sayısı alt klasörler için tekrarlanmaz; bağımsız Git depoları ayrı kalır.
-- Aynı depodaki alt projeler ana kaydın Proje bileşenleri bölümünden açılabilir. Bağlantı olarak eklenmiş alt projeler de aynı depo için ek satır oluşturmaz.
-- Yedek klasörleri ve içlerindeki kopyalanmış proje dosyaları artık proje listesine alınmaz.
+- Uzak Git deposuna bağlı projeler açılmadan önce otomatik Fetch yapılır. Güncelse proje doğrudan açılır.
+- Geçerli dalda uzaktan gelen yeni commit'ler varsa bildirilir; Pull yapıp açabilir veya mevcut hâliyle devam edebilirsiniz.
+- Yerel değişiklikler, devam eden Git işlemleri veya ayrışmış commit geçmişi varsa otomatik güncelleme engellenir ve nedeni gösterilir.
+- Bağlantı hatalarında veya takip dalı ayarlanmamışsa kontrolün tamamlanamadığı belirtilir; mevcut hâliyle açma ve iptal seçenekleri sunulur.
+- Kontrol, son kullanılan çözümü ve aynı depodaki proje bileşenlerini açarken de uygulanır.

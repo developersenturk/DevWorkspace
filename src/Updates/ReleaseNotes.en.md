@@ -1,5 +1,7 @@
-## Project list and Git repository improvements
+## Git update check before opening projects
 
-- Projects belonging to the same Git repository now appear as a single entry. Git status and changed-file counts are no longer repeated for subfolders; independent repositories remain separate.
-- Subprojects in the same repository can be opened from the main entry's Project components section. Linked subprojects no longer create extra rows for the same repository.
-- Backup folders and their copied project files are no longer included in the project list.
+- Projects connected to a remote Git repository now fetch automatically before opening. Up-to-date projects open directly.
+- Incoming commits on the current branch trigger a prompt to pull and open, or continue with the current files.
+- Local changes, ongoing Git operations and diverged commit histories block the update action and display the reason.
+- Connection failures and missing tracking branches clearly explain that the check could not be completed, with options to open the current files or cancel.
+- The check also applies when opening the last solution and project components in the same repository.

@@ -60,12 +60,7 @@ public partial class MainWindow
     private async void ChangeProjectVisualStudio(ProjectEntry project)
     {
         if (_busy || !VisualStudioInstallations.Supports(project.EntryFile)) return;
-        string? root = _workspace?.Root;
-        if (await OpenVisualStudioAsync(project.EntryFile!, choose: true) && _workspace?.Root == root)
-        {
-            if (_workspace is { } workspace && IsSolution(project.EntryFile!)) _session.RememberSolution(workspace.Root, project.EntryFile!);
-            RememberOpened(project);
-        }
+        await OpenProjectAsync(project, chooseVisualStudio: true);
     }
 
 }

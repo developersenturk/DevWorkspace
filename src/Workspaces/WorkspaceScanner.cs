@@ -371,7 +371,7 @@ internal static class WorkspaceScanner
         "@linked\\" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(path).ToUpperInvariant())));
 
-    private static string? FindGitRoot(string folder)
+    internal static string? FindGitRoot(string folder)
     {
         for (string? current = folder; !string.IsNullOrEmpty(current); current = Path.GetDirectoryName(current))
             if (HasGitMarker(current))

@@ -1367,5 +1367,21 @@
   "StartupProjects": "Projeler",
   "StartupWorkspace": "Çalışma alanı",
   "StartupClose": "Açılışı iptal et",
-  "StartupLocal": "Yerel çalışma alanın"
+  "StartupLocal": "Yerel çalışma alanın",
+  "OpenGitTitle": "Proje güncellik kontrolü",
+  "OpenGitChecking": "Uzak depo kontrol ediliyor…",
+  "OpenGitFetchHint": "Proje açılmadan önce son bilgiler alınıyor. Pull yap ve aç seçeneğini kullanana kadar çalışma dosyalarınız mevcut hâliyle kalır.",
+  "OpenGitIncomingTitle": "Yeni değişiklikler var",
+  "OpenGitIncoming": "{1} dalı, {2} dalının {0} commit gerisinde.",
+  "OpenGitChoiceHint": "Projeyi güncelleyip açabilir veya mevcut dosyalarınızla devam edebilirsiniz.",
+  "OpenGitPull": "Pull yap ve aç",
+  "OpenGitContinue": "Mevcut hâliyle aç",
+  "OpenGitUnverifiedTitle": "Projenin güncelliği doğrulanamadı",
+  "OpenGitNoTracking": "Geçerli dalın kullanılabilir bir uzak takip dalı yok. Gelen commit'leri kontrol edebilmek için Git üzerinden upstream ayarlayın.",
+  "OpenGitDiverged": "Yerel ve uzak dalda yeni commit'ler var. Buradan güncellemeden önce Git üzerinden ayrışmış geçmişi çözün.",
+  "OpenGitPulling": "Proje güncelleniyor…",
+  "OpenGitPullFailed": "Proje güncellenemedi",
+  "OpenGitPullFailedHint": "Pull başarıyla tamamlanamadı. Devam etmeden önce Git durumunu inceleyin.",
+  "OpenGitFetchFailedHint": "Uzak depo kontrolü tamamlanamadı. Projede henüz almadığınız değişiklikler olabilir.",
+  "OpenGitContinueHint": "Mevcut dosyalarla açabilir veya iptal edip sorunu Git üzerinden çözebilirsiniz."
 }
